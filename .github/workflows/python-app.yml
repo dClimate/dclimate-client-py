@@ -19,11 +19,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install IPFS
-        uses: ibnesayeed/setup-ipfs@c779340c110024feeb46579fef211c89332caf85
-        with:
-          ipfs_version: ${{vars.IPFS_VERSION}}
-          run_daemon: true
+      - name: Install and start Kubo
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=kubo_v0.33.2_linux-amd64.tar.gz
+          checksum=9be2ba96fb313c5f85fb9539d1bbca3d0036f0bb2affff3879dc1ba485acbe17e22c7eb3cad88ed0420ea56ab739947ea26123c5ecd1d46445a83804308760fa
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            --output "$archive" "https://github.com/ipfs/kubo/releases/download/v0.33.2/$archive"
+          printf '%s  %s\n' "$checksum" "$archive" | sha512sum --check
+          tar -xzf "$archive" kubo/ipfs
+
+          export IPFS_PATH="$(mktemp -d)"
+          ./kubo/ipfs init
+          nohup ./kubo/ipfs daemon > kubo.log 2>&1 &
+          if ! curl --fail --silent --retry 20 --retry-delay 1 --retry-connrefused \
+            --max-time 2 --request POST http://127.0.0.1:5001/api/v0/id > /dev/null; then
+            cat kubo.log
+            exit 1
+          fi
+          echo "$RUNNER_TEMP/kubo" >> "$GITHUB_PATH"
+          echo "IPFS_PATH=$IPFS_PATH" >> "$GITHUB_ENV"
 
       - name: Swarm peering add to our IPFS Servers
         run: |
@@ -35,9 +50,10 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           version: "latest"
+          python-version: "3.12"
 
       - name: Install all dependencies
-        run: uv sync --extra dev --extra testing
+        run: uv sync --locked --extra dev --extra testing
 
       - name: Run pytest with coverage
         run: uv run pytest --cov=dclimate_client_py tests/ --cov-report=xml

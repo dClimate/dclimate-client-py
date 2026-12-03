@@ -36,10 +36,11 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           version: "latest"
+          python-version: "3.12"
 
       - name: Install Python dependencies
         working-directory: dclimate-client-py
-        run: uv sync --extra dev --extra testing
+        run: uv sync --locked --extra dev --extra testing
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
