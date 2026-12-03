@@ -216,6 +216,10 @@ def test_spatial_variable_subset_and_point_count():
 
 
 def test_fallback_chooses_widest_polygon_like_js():
-    selected = _grid().polygons(_mask(box(10.1, 0.1, 10.2, 0.2), box(11.2, 1.1, 11.9, 1.2))).data
+    selected = (
+        _grid()
+        .polygons(_mask(box(10.1, 0.1, 10.2, 0.2), box(11.2, 1.1, 11.9, 1.2)))
+        .data
+    )
     assert selected.attrs["polygon_fallback"] == "nearest_cell"
     assert selected.value.values.tolist() == [12, 112, 212]

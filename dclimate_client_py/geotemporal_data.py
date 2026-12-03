@@ -156,13 +156,17 @@ class GeotemporalData:
             3D dataset with forecast hour added to time dimension
         """
         if not {"forecast_reference_time", "step"}.issubset(self.data.coords):
-            raise errors.InvalidSelectionError("Forecasts are not available for this dataset")
+            raise errors.InvalidSelectionError(
+                "Forecasts are not available for this dataset"
+            )
         try:
             requested = pd.Timestamp(forecast_reference_time)
             if requested.tzinfo is not None:
                 requested = requested.tz_convert("UTC").tz_localize(None)
             requested = requested.to_datetime64()
-            indices = np.flatnonzero(self.data.forecast_reference_time.values == requested)
+            indices = np.flatnonzero(
+                self.data.forecast_reference_time.values == requested
+            )
             if len(indices) == 0:
                 raise ValueError("No exact forecast run")
         except (TypeError, ValueError, OverflowError) as exc:
@@ -175,12 +179,25 @@ class GeotemporalData:
             leads = steps.values
         else:
             units = str(steps.attrs.get("units", "hours")).lower()
-            unit_map = {"d": "D", "day": "D", "days": "D",
-                        "h": "h", "hour": "h", "hours": "h",
-                        "m": "m", "min": "m", "minute": "m", "minutes": "m",
-                        "s": "s", "second": "s", "seconds": "s"}
+            unit_map = {
+                "d": "D",
+                "day": "D",
+                "days": "D",
+                "h": "h",
+                "hour": "h",
+                "hours": "h",
+                "m": "m",
+                "min": "m",
+                "minute": "m",
+                "minutes": "m",
+                "s": "s",
+                "second": "s",
+                "seconds": "s",
+            }
             if units not in unit_map:
-                raise errors.InvalidSelectionError(f"Unsupported forecast step units: {units}")
+                raise errors.InvalidSelectionError(
+                    f"Unsupported forecast step units: {units}"
+                )
             leads = pd.to_timedelta(steps.values, unit=unit_map[units]).to_numpy()
         data = data.assign_coords(step=requested + leads).rename({"step": "time"})
         return self._new(data)
@@ -455,16 +472,26 @@ class GeotemporalData:
         # otherwise pass metre-valued positions to latitude/longitude tests.
         mask = gpd.GeoSeries(polygons_mask, crs=epsg_crs).to_crs(4326)
         if mask.empty or mask.is_empty.any() or mask.isna().any():
-            raise errors.InvalidSelectionError("Polygon input must contain nonempty polygons")
+            raise errors.InvalidSelectionError(
+                "Polygon input must contain nonempty polygons"
+            )
         for geometry in mask:
-            parts = list(geometry.geoms) if geometry.geom_type == "MultiPolygon" else [geometry]
+            parts = (
+                list(geometry.geoms)
+                if geometry.geom_type == "MultiPolygon"
+                else [geometry]
+            )
             for part in parts:
                 if part.geom_type != "Polygon" or not part.is_valid:
-                    raise errors.InvalidSelectionError("Polygon input must contain valid polygons")
+                    raise errors.InvalidSelectionError(
+                        "Polygon input must contain valid polygons"
+                    )
                 for ring in [part.exterior, *part.interiors]:
                     coordinates = np.asarray(ring.coords)
                     if (np.abs(np.diff(coordinates[:, 0])) > 180).any():
-                        raise errors.InvalidSelectionError("Polygon crosses the antimeridian; split it first")
+                        raise errors.InvalidSelectionError(
+                            "Polygon crosses the antimeridian; split it first"
+                        )
         normalized_polygons = mask.array
 
         min_lon, min_lat, max_lon, max_lat = mask.total_bounds
@@ -502,7 +529,9 @@ class GeotemporalData:
         inside = inside.isel(latitude=rows, longitude=columns)
 
         shaped_ds = box_ds.copy()
-        shaped_ds.attrs = {k: v for k, v in shaped_ds.attrs.items() if k != "polygon_fallback"}
+        shaped_ds.attrs = {
+            k: v for k, v in shaped_ds.attrs.items() if k != "polygon_fallback"
+        }
         for name, variable in box_ds.data_vars.items():
             if "latitude" in variable.dims and "longitude" in variable.dims:
                 shaped_ds[name] = variable.where(inside)
@@ -606,7 +635,11 @@ class GeotemporalData:
         best_width = -1.0
         point = None
         for geometry in polygons_mask:
-            parts = list(geometry.geoms) if geometry.geom_type == "MultiPolygon" else [geometry]
+            parts = (
+                list(geometry.geoms)
+                if geometry.geom_type == "MultiPolygon"
+                else [geometry]
+            )
             for polygon in parts:
                 _, south, _, north = polygon.bounds
                 latitude = (south + north) / 2
@@ -615,13 +648,18 @@ class GeotemporalData:
                     positions = list(ring.coords)
                     for (xi, yi), (xj, yj) in zip(positions, positions[1:]):
                         if (yi > latitude) != (yj > latitude):
-                            crossings.append(xi + (latitude - yi) * (xj - xi) / (yj - yi))
+                            crossings.append(
+                                xi + (latitude - yi) * (xj - xi) / (yj - yi)
+                            )
                 crossings.sort()
                 for index in range(0, len(crossings) - 1, 2):
                     width = crossings[index + 1] - crossings[index]
                     if width > best_width:
                         best_width = width
-                        point = ((crossings[index] + crossings[index + 1]) / 2, latitude)
+                        point = (
+                            (crossings[index] + crossings[index + 1]) / 2,
+                            latitude,
+                        )
         if point is None:
             raise errors.InvalidSelectionError("Polygon has no interior point")
         longitude, latitude = point
@@ -658,8 +696,6 @@ class GeotemporalData:
         spatial_dims = [
             dim for dim in self.data.dims if str(dim).lower() in _SPATIAL_DIMS
         ]
-        # Aggregate by the specified method across all time periods
-        aggregator = getattr(xr.Dataset, agg_method)
         targets = list(self.data.data_vars) if variables is None else variables
         unknown = set(targets) - set(self.data.data_vars)
         if unknown:
@@ -670,11 +706,16 @@ class GeotemporalData:
             dims = [dim for dim in variable.dims if dim in spatial_dims]
             if dims:
                 finite = variable.where(np.isfinite(variable))
-                reduced = getattr(finite, agg_method)(dim=dims, skipna=True, keep_attrs=True)
+                reduced = getattr(finite, agg_method)(
+                    dim=dims, skipna=True, keep_attrs=True
+                )
                 result[name] = reduced.where(finite.count(dim=dims) > 0)
         # Rebuild so reduced spatial coordinates do not remain as unused dimensions.
-        return self._new(xr.Dataset({name: result[name] for name in result.data_vars},
-                                    attrs=self.data.attrs))
+        return self._new(
+            xr.Dataset(
+                {name: result[name] for name in result.data_vars}, attrs=self.data.attrs
+            )
+        )
 
     def temporal_aggregation(
         self,
