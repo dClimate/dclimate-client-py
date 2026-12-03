@@ -8,9 +8,7 @@ import xarray as xr
 import pytest
 import zarr
 import json
-
-# from zarr.codecs import BytesCodec
-from numcodecs.zarr3 import Blosc
+from zarr.codecs.numcodecs import Blosc
 
 from Crypto.Random import get_random_bytes
 
@@ -126,6 +124,16 @@ def test_compute_encoded_size():
     # Example function to compute the encoded size of a dataset
     EncryptionCodec.set_encryption_key(get_random_bytes(32))
     assert EncryptionCodec().compute_encoded_size(100, "RANDOM VALUE") == 140
+
+
+def test_encrypted_blosc_round_trip(random_zarr_dataset: tuple[str, xr.Dataset]):
+    zarr_path, expected_ds = random_zarr_dataset
+
+    with xr.open_zarr(zarr_path, consolidated=False, chunks=None) as loaded_ds:
+        compressor, encryption = loaded_ds["temp"].encoding["compressors"]
+        assert isinstance(compressor, Blosc)
+        assert isinstance(encryption, EncryptionCodec)
+        xr.testing.assert_identical(loaded_ds, expected_ds)
 
 
 @pytest.mark.asyncio
